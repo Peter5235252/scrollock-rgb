@@ -1,6 +1,6 @@
 # scrollock-rgb
 
-> Coded by models in Cline and OpenCode, directed by the repo owner.
+> Coded by LLMs in Cline, OpenCode, and Claude Code, directed by the repo owner.
 
 CLI-first RGB control for keyboards whose backlight follows the ScrollLock LED.
 Works with KDE Plasma, GNOME, Hyprland, Sway, niri, other wlroots compositors,
