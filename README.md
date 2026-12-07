@@ -98,7 +98,7 @@ With several keyboards everything applies to all of them. Add
 - After `fix`, the desktop handles ScrollLock toggling itself; the guard only
   follows the LED and repairs a Caps/Num kill. It deliberately does not enforce
   a remembered toggle, so it cannot fight the compositor and cause flicker.
-- The old pre-fix behaviour (the guard toggles the LED on every ScrollLock key
+- The old pre-fix behavior (the guard toggles the LED on every ScrollLock key
   press) is still available as `guard --emulate-toggle` for setups where the
   compositor does not handle ScrollLock at all. It may flicker; prefer `fix`.
 - After `fix`, Caps/Num indicator LEDs stay on normally. The old workaround

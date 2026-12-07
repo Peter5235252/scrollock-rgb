@@ -97,7 +97,7 @@ type FollowState struct {
 	lastOn bool
 	caps   maybeU8
 	num    maybeU8
-	// last state-file record seen, used to recognise on/off/toggle commands.
+	// last state-file record seen, used to recognize on/off/toggle commands.
 	fileRecord intentRecord
 	// A zero time means no deadline is active.
 	lockUntil   time.Time
@@ -264,7 +264,7 @@ func cmdGuard(device *string, all, suppressLocks, emulateToggle bool, intervalMs
 		return cmdGuardFollow(preTargets, device, all, interval, iterations, suppressLocks, noElevate)
 	}
 
-	// --emulate-toggle: the old pre-fix behaviour, opt-in only.
+	// --emulate-toggle: the old pre-fix behavior, opt-in only.
 	intents := map[string]bool{}
 	for _, t := range preTargets {
 		v, ok := loadIntended(t.input)
