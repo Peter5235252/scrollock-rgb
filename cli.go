@@ -44,7 +44,7 @@ func newRootCmd(rc *int) *cobra.Command {
 	_ = root.PersistentFlags().MarkHidden("no-elevate")
 
 	deviceUsage := "Only this keyboard: input name (input5), name part (SEMICO), or VID:PID"
-	addDevice := func(c *cobra.Command, dst **string, usage string) *string {
+	addDevice := func(c *cobra.Command, usage string) *string {
 		s := new(string)
 		c.Flags().StringVar(s, "device", "", usage)
 		return s
@@ -69,7 +69,7 @@ func newRootCmd(rc *int) *cobra.Command {
 		Aliases: []string{"st", "list", "show"},
 		Args:    cobra.NoArgs,
 	}
-	statusDev := addDevice(status, nil, deviceUsage)
+	statusDev := addDevice(status, deviceUsage)
 	status.RunE = func(cmd *cobra.Command, args []string) error {
 		*rc = cmdStatus(devPtr(cmd, statusDev))
 		return nil
@@ -82,7 +82,7 @@ func newRootCmd(rc *int) *cobra.Command {
 		Aliases: []string{"enable", "start"},
 		Args:    cobra.NoArgs,
 	}
-	onDev := addDevice(on, nil, "")
+	onDev := addDevice(on, "")
 	onAll := hiddenBool(on, "all")
 	hiddenBool(on, "isolate-locks")
 	on.RunE = func(cmd *cobra.Command, args []string) error {
@@ -97,7 +97,7 @@ func newRootCmd(rc *int) *cobra.Command {
 		Aliases: []string{"disable", "stop"},
 		Args:    cobra.NoArgs,
 	}
-	offDev := addDevice(off, nil, "")
+	offDev := addDevice(off, "")
 	offAll := hiddenBool(off, "all")
 	off.RunE = func(cmd *cobra.Command, args []string) error {
 		*rc = cmdSet(0, devPtr(cmd, offDev), *offAll, noElevate)
@@ -111,7 +111,7 @@ func newRootCmd(rc *int) *cobra.Command {
 		Aliases: []string{"tgl", "switch", "flip"},
 		Args:    cobra.NoArgs,
 	}
-	togDev := addDevice(toggle, nil, "")
+	togDev := addDevice(toggle, "")
 	togAll := hiddenBool(toggle, "all")
 	toggle.RunE = func(cmd *cobra.Command, args []string) error {
 		*rc = cmdSet(-1, devPtr(cmd, togDev), *togAll, noElevate)
@@ -125,7 +125,7 @@ func newRootCmd(rc *int) *cobra.Command {
 		Aliases: []string{"watch", "daemon", "protect"},
 		Args:    cobra.NoArgs,
 	}
-	gDev := addDevice(guard, nil, "")
+	gDev := addDevice(guard, "")
 	gAll := hiddenBool(guard, "all")
 	var suppress, emulate bool
 	var intervalMs, iterations uint64
