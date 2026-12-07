@@ -1,6 +1,11 @@
 package util
 
-import "testing"
+import (
+	"errors"
+	"os"
+	"syscall"
+	"testing"
+)
 
 func TestDistroDetection(t *testing.T) {
 	cases := []struct {
@@ -21,5 +26,18 @@ func TestDistroDetection(t *testing.T) {
 		if got := DistroFamilyFrom(c.in); got != c.want {
 			t.Errorf("DistroFamilyFrom(%q) = %v, want %v", c.in, got, c.want)
 		}
+	}
+}
+
+func TestIOErrorString(t *testing.T) {
+	_, err := os.ReadFile("/nonexistent/x")
+	if got, want := IOErrorString(err), "No such file or directory (os error 2)"; got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+	if got := IOErrorString(&os.PathError{Op: "open", Path: "/x", Err: syscall.EACCES}); got != "Permission denied (os error 13)" {
+		t.Fatalf("got %q", got)
+	}
+	if got := IOErrorString(errors.New("boom")); got != "boom" {
+		t.Fatalf("got %q", got)
 	}
 }

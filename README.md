@@ -111,12 +111,13 @@ With several keyboards everything applies to all of them. Add
 ## Build
 
 ```sh
-cargo build --release
-./target/release/scrollock-rgb status
-./target/release/scrollock-rgb doctor
+CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o scrollock-rgb .
+./scrollock-rgb status
+./scrollock-rgb doctor
+go test ./...
 ```
 
-Rust 1.70+; no `unsafe`; only `std` + `clap`.
+Go 1.24+; no `unsafe`, no cgo; only the standard library + `cobra`.
 
 ## Autostart (optional but recommended)
 
@@ -128,7 +129,7 @@ Install the binary and files (pick the block for your init system):
 
 ```sh
 # binary (absolute source path works from any directory)
-sudo install -m 755 "$PWD/target/release/scrollock-rgb" /usr/local/bin/scrollock-rgb
+sudo install -m 755 "$PWD/scrollock-rgb" /usr/local/bin/scrollock-rgb
 
 # udev rule (all distros)
 sudo install -m 644 "$PWD/udev/99-scrollock-rgb.rules" /etc/udev/rules.d/
@@ -207,13 +208,13 @@ inserted line; otherwise it refuses and tells you to reinstall the package.
 
 ## Memory safety
 
-- `#![forbid(unsafe_code)]`: no `unsafe` in this crate.
-- Only safe `std` + `clap`; sysfs values allow-listed (`0`/`1`/`none`), paths
+- No `unsafe` and no cgo (built with `CGO_ENABLED=0`); only the standard
+  library + `cobra`; sysfs values allow-listed (`0`/`1`/`none`), paths
   canonicalized to `/sys/devices/` + `brightness`/`trigger`.
 - Config files are only edited below your home/config directory; symlinks that
   escape those roots are refused. Every edit is backed up and written
   atomically.
-- No `unwrap`/`expect`/`panic!` on untrusted input; `clippy -D warnings` clean.
+- No `panic` on untrusted input; `go vet ./...` and `gofmt` clean.
 
 ## Authorship and license
 

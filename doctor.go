@@ -183,7 +183,8 @@ func cmdSet(want int, device *string, all, noElevate bool) int {
 		} else {
 			wantOn = reread(&t.scroll).brightness == 0
 		}
-		// Write the command marker first (see Rust comment).
+		// Write the command marker first: the guard may poll the LED between
+		// the brightness write and a later save, especially while Caps is on.
 		saveIntended(t.input, wantOn)
 		if _, err := applyScroll(t, wantOn); err != nil {
 			if !noElevate && elevate.NeedsElevationError(err.Error()) {
