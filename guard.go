@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/peter5235252/scrollock-rgb/internal/desktop"
@@ -71,20 +72,20 @@ func guardStep(kb *Keyboard, intendedOn *bool, suppressLocks bool) (string, erro
 	return fmt.Sprintf("%s: RGB off", kb.input), nil
 }
 
-// optU8 is Rust's Option<u8>.
-type optU8 struct {
+// maybeU8 is a uint8 that may be unknown (ok is false).
+type maybeU8 struct {
 	v  uint8
 	ok bool
 }
 
-func (o optU8) String() string {
+func (o maybeU8) String() string {
 	if !o.ok {
-		return "None"
+		return "-"
 	}
-	return fmt.Sprintf("Some(%d)", o.v)
+	return strconv.Itoa(int(o.v))
 }
 
-func (o optU8) orZero() uint8 {
+func (o maybeU8) orZero() uint8 {
 	if o.ok {
 		return o.v
 	}
@@ -94,20 +95,20 @@ func (o optU8) orZero() uint8 {
 // FollowState is the state for the default "follow the compositor" mode.
 type FollowState struct {
 	lastOn bool
-	caps   optU8
-	num    optU8
+	caps   maybeU8
+	num    maybeU8
 	// last state-file record seen, used to recognise on/off/toggle commands.
 	fileRecord intentRecord
-	// zero time == None.
+	// A zero time means no deadline is active.
 	lockUntil   time.Time
 	scrollUntil time.Time
 }
 
-func lockBrightness(led *LedState) optU8 {
+func lockBrightness(led *LedState) maybeU8 {
 	if led == nil {
-		return optU8{}
+		return maybeU8{}
 	}
-	return optU8{reread(led).brightness, true}
+	return maybeU8{reread(led).brightness, true}
 }
 
 // FollowAction is the decision for an observed ScrollLock LED state.
@@ -226,7 +227,7 @@ func cmdGuard(device *string, all, suppressLocks, emulateToggle bool, intervalMs
 	interval := time.Duration(clampU64(intervalMs, 20, 2000)) * time.Millisecond
 	pre, err := discover()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "watch: %s\n", util.IOErrorString(err))
+		fmt.Fprintf(os.Stderr, "watch: %s\n", err)
 		return 1
 	}
 	preTargets, err := filter(pre, device, all)
@@ -250,8 +251,8 @@ func cmdGuard(device *string, all, suppressLocks, emulateToggle bool, intervalMs
 	// Warn about the Hyprland flicker when running from a user session.
 	session := desktop.DetectSession()
 	if session.Kind == desktop.DesktopKindHyprland {
-		home, _ := homeDir()
-		config, _ := configHome()
+		home, _ := util.HomeDir()
+		config, _ := util.ConfigHome()
 		if !desktop.XkbIsConfigured(session, home, config) {
 			fmt.Fprintln(os.Stderr, "warning: Hyprland controls the ScrollLock LED and scrolllock:mod3")
 			fmt.Fprintln(os.Stderr, "         is not configured. The RGB may flicker while typing.")
@@ -284,7 +285,7 @@ func cmdGuard(device *string, all, suppressLocks, emulateToggle bool, intervalMs
 	for {
 		kbs, err := discover()
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "watch: %s\n", util.IOErrorString(err))
+			fmt.Fprintf(os.Stderr, "watch: %s\n", err)
 			return 1
 		}
 		targets, err := filter(kbs, device, all)
@@ -318,7 +319,7 @@ func cmdGuard(device *string, all, suppressLocks, emulateToggle bool, intervalMs
 			line, err := guardStep(t, &intended, suppressLocks)
 			intents[t.input] = intended
 			if err != nil {
-				if !noElevate && elevate.NeedsElevationError(err.Error()) {
+				if !noElevate && elevate.NeedsElevationError(err) {
 					elevate.ElevateSelf()
 				}
 				fmt.Fprintf(os.Stderr, "watch %s: %s\n", t.input, err)
@@ -334,7 +335,7 @@ func cmdGuard(device *string, all, suppressLocks, emulateToggle bool, intervalMs
 	}
 }
 
-func newFollowState(t *Keyboard, lastOn bool, caps, num optU8) *FollowState {
+func newFollowState(t *Keyboard, lastOn bool, caps, num maybeU8) *FollowState {
 	return &FollowState{
 		lastOn:     lastOn,
 		caps:       caps,
@@ -356,7 +357,7 @@ func cmdGuardFollow(preTargets []*Keyboard, device *string, all bool, interval t
 		before := reread(&t.scroll)
 		if (before.brightness > 0) != intended {
 			if err := writeBrightness(before, b2u(intended)); err != nil {
-				if !noElevate && elevate.NeedsElevationError(err.Error()) {
+				if !noElevate && elevate.NeedsElevationError(err) {
 					elevate.ElevateSelf()
 				}
 				fmt.Fprintf(os.Stderr, "watch %s: %s\n", t.input, err)
@@ -378,7 +379,7 @@ func cmdGuardFollow(preTargets []*Keyboard, device *string, all bool, interval t
 	for {
 		kbs, err := discover()
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "watch: %s\n", util.IOErrorString(err))
+			fmt.Fprintf(os.Stderr, "watch: %s\n", err)
 			return 1
 		}
 		targets, err := filter(kbs, device, all)
@@ -420,7 +421,7 @@ func cmdGuardFollow(preTargets []*Keyboard, device *string, all bool, interval t
 			}
 			line, err := guardStepFollow(t, state, suppressLocks)
 			if err != nil {
-				if !noElevate && elevate.NeedsElevationError(err.Error()) {
+				if !noElevate && elevate.NeedsElevationError(err) {
 					elevate.ElevateSelf()
 				}
 				fmt.Fprintf(os.Stderr, "watch %s: %s\n", t.input, err)

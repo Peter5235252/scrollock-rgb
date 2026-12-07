@@ -5,20 +5,18 @@ package elevate
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 
 	"github.com/peter5235252/scrollock-rgb/internal/util"
 )
 
-// NeedsElevationError reports whether msg looks like a permissions failure.
-func NeedsElevationError(msg string) bool {
-	return strings.Contains(msg, "Permission denied") ||
-		strings.Contains(msg, "permission denied") ||
-		strings.Contains(msg, "Operation not permitted") ||
-		strings.Contains(msg, "operation not permitted")
+// NeedsElevationError reports whether err is a permissions failure (EACCES or
+// EPERM). The error must be wrapped with %w all the way up for this to work.
+func NeedsElevationError(err error) bool {
+	return errors.Is(err, fs.ErrPermission)
 }
 
 // withNoElevate appends --no-elevate unless already present.
@@ -90,7 +88,7 @@ func ElevateSelf() {
 	}
 
 	exe := currentExe()
-	args := withNoElevate(util.ArgsWithoutFirst())
+	args := withNoElevate(os.Args[1:])
 	order := elevatorOrder(os.Getenv("SCROLLOCK_RGB_ELEVATOR"))
 
 	lastProblem := ""
@@ -107,7 +105,7 @@ func ElevateSelf() {
 		err := cmd.Run()
 		var exitErr *exec.ExitError
 		if err == nil || errors.As(err, &exitErr) {
-			// ExitCode() is -1 when killed by a signal; Rust maps that to 1.
+			// ExitCode() is -1 when killed by a signal; report that as 1.
 			code := cmd.ProcessState.ExitCode()
 			if code < 0 {
 				code = 1
@@ -120,7 +118,7 @@ func ElevateSelf() {
 			}
 			os.Exit(code)
 		}
-		lastProblem = fmt.Sprintf("failed to run %s: %s", name, util.IOErrorString(err))
+		lastProblem = fmt.Sprintf("failed to run %s: %v", name, err)
 	}
 
 	if lastProblem != "" {

@@ -20,11 +20,12 @@ const (
 	XprofileEnd   = "# <<< scrollock-rgb <<<"
 )
 
-/* ---------------- Rust string helper equivalents ---------------- */
+/* ---------------- string helpers ---------------- */
 
-// rustLines mirrors str::lines(): split on '\n', strip one '\r' only when it
-// directly precedes the '\n', and do not yield a final empty line.
-func rustLines(s string) []string {
+// splitLinesCRLF splits on '\n', strips one '\r' only when it directly
+// precedes the '\n' (so a final unterminated line keeps a trailing '\r'), and
+// does not yield a final empty line.
+func splitLinesCRLF(s string) []string {
 	var out []string
 	for len(s) > 0 {
 		i := strings.IndexByte(s, '\n')
@@ -46,7 +47,8 @@ func trim(s string) string { return strings.TrimFunc(s, unicode.IsSpace) }
 
 func trimStart(s string) string { return strings.TrimLeftFunc(s, unicode.IsSpace) }
 
-// asciiEqFold mirrors str::eq_ignore_ascii_case (not Unicode folding).
+// asciiEqFold compares case-insensitively for ASCII letters only (no Unicode
+// folding).
 func asciiEqFold(a, b string) bool {
 	if len(a) != len(b) {
 		return false
@@ -66,7 +68,8 @@ func asciiEqFold(a, b string) bool {
 	return true
 }
 
-// getFrom mirrors s.get(from..) for a byte offset.
+// getFrom returns s[from:]; ok is false when from is out of range or not on a
+// UTF-8 rune boundary.
 func getFrom(s string, from int) (string, bool) {
 	if from > len(s) || from < 0 {
 		return "", false
@@ -353,7 +356,7 @@ func EditHyprConf(text, add, full string) (string, bool) {
 	changed := false
 	found := false
 
-	for _, line := range rustLines(text) {
+	for _, line := range splitLinesCRLF(text) {
 		if IsActiveLine(line) {
 			if eq, ok := keyValueEq(line, "kb_options"); ok {
 				code, comment := splitComment(line, []string{"#"})
@@ -398,7 +401,7 @@ func EditHyprLua(text, add, full string) (string, bool) {
 	changed := false
 	found := false
 
-	for _, line := range rustLines(text) {
+	for _, line := range splitLinesCRLF(text) {
 		if IsActiveLine(line) && strings.Contains(line, "kb_options") {
 			if _, ok := keyValueEq(line, "kb_options"); ok {
 				code, comment := splitComment(line, []string{"--"})
@@ -443,7 +446,7 @@ func EditSwayConf(text, add, full string) (string, bool) {
 	changed := false
 	found := false
 
-	for _, line := range rustLines(text) {
+	for _, line := range splitLinesCRLF(text) {
 		if IsActiveLine(line) {
 			code, comment := splitComment(line, []string{"#"})
 			if idx, ok := findToken(code, key); ok {
@@ -481,7 +484,7 @@ func EditSwayConf(text, add, full string) (string, bool) {
 
 // EditKxkbrc edits KDE Plasma `~/.config/kxkbrc`.
 func EditKxkbrc(text, add, full string) (string, bool) {
-	lines := append([]string{}, rustLines(text)...)
+	lines := append([]string{}, splitLinesCRLF(text)...)
 	sectionStart := -1
 	sectionEnd := len(lines)
 	inLayout := false
@@ -548,7 +551,7 @@ func EditKxkbrc(text, add, full string) (string, bool) {
 // EditNiriKdl edits niri's KDL config
 // (`input { keyboard { xkb { options "..." } } }`).
 func EditNiriKdl(text, add, full string) (string, bool) {
-	lines := append([]string{}, rustLines(text)...)
+	lines := append([]string{}, splitLinesCRLF(text)...)
 	quotedFull := util.EscapeQuoted(full, '"')
 
 	position := func(pred func(t string) bool) int {
@@ -648,7 +651,7 @@ func EditEnvd(text, add, full string) (string, bool) {
 	changed := false
 	found := false
 
-	for _, line := range rustLines(text) {
+	for _, line := range splitLinesCRLF(text) {
 		if IsActiveLine(line) {
 			if eq, ok := assignmentEq(line, "XKB_DEFAULT_OPTIONS"); ok {
 				code, comment := splitComment(line, []string{"#"})
@@ -696,7 +699,7 @@ func positionTrimmed(lines []string, want string) int {
 // EditXprofile edits `~/.xprofile` / `~/.xsessionrc`. A tagged block makes it
 // safe to update.
 func EditXprofile(text, add, full string) (string, bool) {
-	lines := append([]string{}, rustLines(text)...)
+	lines := append([]string{}, splitLinesCRLF(text)...)
 	begin := positionTrimmed(lines, XprofileBegin)
 	end := positionTrimmed(lines, XprofileEnd)
 
@@ -732,7 +735,7 @@ func EditXprofile(text, add, full string) (string, bool) {
 /* ---------------- config readers ---------------- */
 
 func HyprOptionsFromText(text string) string {
-	for _, line := range rustLines(text) {
+	for _, line := range splitLinesCRLF(text) {
 		if !IsActiveLine(line) || !strings.Contains(line, "kb_options") {
 			continue
 		}
@@ -754,7 +757,7 @@ func HyprOptionsFromText(text string) string {
 }
 
 func SwayOptionsFromText(text string) string {
-	for _, line := range rustLines(text) {
+	for _, line := range splitLinesCRLF(text) {
 		if !IsActiveLine(line) {
 			continue
 		}
@@ -774,7 +777,7 @@ func SwayOptionsFromText(text string) string {
 
 func KdeOptionsFromText(text string) string {
 	inLayout := false
-	for _, line := range rustLines(text) {
+	for _, line := range splitLinesCRLF(text) {
 		t := trim(line)
 		if strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") {
 			inLayout = asciiEqFold(t, "[Layout]")
@@ -792,7 +795,7 @@ func KdeOptionsFromText(text string) string {
 }
 
 func NiriOptionsFromText(text string) string {
-	for _, line := range rustLines(text) {
+	for _, line := range splitLinesCRLF(text) {
 		if !IsActiveLine(line) {
 			continue
 		}
@@ -806,7 +809,7 @@ func NiriOptionsFromText(text string) string {
 }
 
 func EnvdOptionsFromText(text string) string {
-	for _, line := range rustLines(text) {
+	for _, line := range splitLinesCRLF(text) {
 		if !IsActiveLine(line) {
 			continue
 		}
@@ -820,7 +823,7 @@ func EnvdOptionsFromText(text string) string {
 }
 
 func XprofileOptionsFromText(text string) string {
-	lines := rustLines(text)
+	lines := splitLinesCRLF(text)
 	begin := positionTrimmed(lines, XprofileBegin)
 	end := positionTrimmed(lines, XprofileEnd)
 	if begin >= 0 && end >= 0 && begin < end {
@@ -870,7 +873,7 @@ func ExtractSetxkbmapOptions(line string) (string, bool) {
 /* ---------------- command output parsers ---------------- */
 
 func ParseHyprGetoption(output string) string {
-	for _, line := range rustLines(output) {
+	for _, line := range splitLinesCRLF(output) {
 		t := trim(line)
 		if rest, ok := strings.CutPrefix(t, "str:"); ok {
 			return unquoteStr(rest)
@@ -880,7 +883,7 @@ func ParseHyprGetoption(output string) string {
 }
 
 func ParseSetxkbmapOptions(output string) string {
-	for _, line := range rustLines(output) {
+	for _, line := range splitLinesCRLF(output) {
 		t := trim(line)
 		if rest, ok := strings.CutPrefix(t, "options:"); ok {
 			return trim(rest)

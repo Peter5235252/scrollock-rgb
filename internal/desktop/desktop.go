@@ -29,10 +29,10 @@ const (
 	maxConfigBytes     = 2 * 1024 * 1024
 )
 
-/* ---------------- small Rust-std emulation helpers ---------------- */
+/* ---------------- small path and string helpers ---------------- */
 
-// rjoin joins like Rust's Path::join (no cleaning).
-func rjoin(base, name string) string {
+// joinPath joins without cleaning; an absolute name replaces base.
+func joinPath(base, name string) string {
 	if strings.HasPrefix(name, "/") {
 		return name
 	}
@@ -45,9 +45,9 @@ func rjoin(base, name string) string {
 	return base + "/" + name
 }
 
-// rustLines mimics str::lines: split on '\n', strip one trailing '\r', and do
-// not yield a final empty line.
-func rustLines(s string) []string {
+// splitLinesTrimCR splits on '\n', strips a trailing '\r' from every line
+// (including a final unterminated one), and does not yield a final empty line.
+func splitLinesTrimCR(s string) []string {
 	if s == "" {
 		return nil
 	}
@@ -86,8 +86,8 @@ func pathExists(p string) bool {
 	return err == nil
 }
 
-// canonicalize mimics fs::canonicalize (absolute, all symlinks resolved, path
-// must exist).
+// canonicalize returns an absolute path with all symlinks resolved; the path
+// must exist.
 func canonicalize(p string) (string, error) {
 	if p == "" {
 		return "", &os.PathError{Op: "canonicalize", Path: p, Err: syscall.ENOENT}
@@ -103,7 +103,8 @@ func canonicalize(p string) (string, error) {
 	return filepath.EvalSymlinks(abs)
 }
 
-// pathStartsWith mimics Path::starts_with (component-wise) for clean paths.
+// pathStartsWith reports whether path is root or lies below it, comparing whole
+// path components, for clean paths.
 func pathStartsWith(path, root string) bool {
 	if path == root {
 		return true
@@ -117,10 +118,10 @@ func pathStartsWith(path, root string) bool {
 func readToString(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return "", errors.New(util.IOErrorString(err))
+		return "", err
 	}
 	if !utf8.Valid(data) {
-		return "", errors.New("stream did not contain valid UTF-8")
+		return "", fmt.Errorf("%s: not valid UTF-8", path)
 	}
 	return string(data), nil
 }
@@ -228,7 +229,7 @@ func DetectSession() Session {
 	return DetectSessionFor(uid, ok)
 }
 
-// DetectSessionFor detects the session; hasUID=false means "any user" (Rust None).
+// DetectSessionFor detects the session; hasUID=false means "any user".
 func DetectSessionFor(uid uint32, hasUID bool) Session {
 	desktop := ""
 	var kind DesktopKind
@@ -388,29 +389,29 @@ func detectFromProcesses(uid uint32, hasUID bool) (DesktopKind, bool) {
 /* ---------------- config paths ---------------- */
 
 func hyprConfigFile(config string) string {
-	dir := rjoin(config, "hypr")
-	lua := rjoin(dir, "hyprland.lua")
-	conf := rjoin(dir, "hyprland.conf")
+	dir := joinPath(config, "hypr")
+	lua := joinPath(dir, "hyprland.lua")
+	conf := joinPath(dir, "hyprland.conf")
 	if isFile(lua) {
 		return lua
 	}
 	return conf
 }
 
-func swayConfigFile(config string) string { return rjoin(config, "sway/config") }
+func swayConfigFile(config string) string { return joinPath(config, "sway/config") }
 
-func kxkbrcFile(config string) string { return rjoin(config, "kxkbrc") }
+func kxkbrcFile(config string) string { return joinPath(config, "kxkbrc") }
 
-func niriConfigFile(config string) string { return rjoin(config, "niri/config.kdl") }
+func niriConfigFile(config string) string { return joinPath(config, "niri/config.kdl") }
 
 func envdFile(config string) string {
-	return rjoin(config, "environment.d/90-scrollock-rgb.conf")
+	return joinPath(config, "environment.d/90-scrollock-rgb.conf")
 }
 
 func xprofileCandidates(home string) []string {
 	var files []string
 	for _, name := range []string{".xprofile", ".xsessionrc"} {
-		p := rjoin(home, name)
+		p := joinPath(home, name)
 		if isFile(p) {
 			files = append(files, p)
 		}
@@ -420,7 +421,7 @@ func xprofileCandidates(home string) []string {
 		if util.GetDistroFamily() == util.DistroFamilyDebian {
 			name = ".xsessionrc"
 		}
-		files = append(files, rjoin(home, name))
+		files = append(files, joinPath(home, name))
 	}
 	return files
 }
@@ -428,7 +429,7 @@ func xprofileCandidates(home string) []string {
 /* ---------------- XKB data discovery ---------------- */
 
 // XkbBaseDirs lists existing xkeyboard-config data directories. An empty home
-// means "unknown" (Rust None).
+// means "unknown".
 func XkbBaseDirs(home string) []string {
 	var candidates []string
 	if root, ok := os.LookupEnv("XKB_CONFIG_ROOT"); ok {
@@ -443,8 +444,8 @@ func XkbBaseDirs(home string) []string {
 		"/nix/var/nix/profiles/default/share/X11/xkb",
 	)
 	if home != "" {
-		candidates = append(candidates, rjoin(home, ".nix-profile/share/X11/xkb"))
-		candidates = append(candidates, rjoin(home, ".local/share/X11/xkb"))
+		candidates = append(candidates, joinPath(home, ".nix-profile/share/X11/xkb"))
+		candidates = append(candidates, joinPath(home, ".local/share/X11/xkb"))
 	}
 	var out, seen []string
 	for _, candidate := range candidates {
@@ -475,20 +476,20 @@ func XkbBaseDirs(home string) []string {
 func XkbOptionSupported(home string) (string, error) {
 	for _, base := range XkbBaseDirs(home) {
 		for _, rules := range []string{"rules/evdev", "rules/base"} {
-			if text, err := readSmall(rjoin(base, rules)); err == nil {
+			if text, err := readSmall(joinPath(base, rules)); err == nil {
 				if strings.Contains(text, xkbconf.XkbOption) {
 					return base, nil
 				}
 			}
 		}
-		if text, err := readSmall(rjoin(base, "symbols/scrolllock")); err == nil {
+		if text, err := readSmall(joinPath(base, "symbols/scrolllock")); err == nil {
 			if strings.Contains(text, "mod3") && strings.Contains(text, "Scroll_Lock") {
 				return base, nil
 			}
 		}
 	}
 	if out, ok := runCapture("xkbcli", "compile-keymap", "--layout", "us", "--options", xkbconf.XkbOption); ok {
-		for _, l := range rustLines(out) {
+		for _, l := range splitLinesTrimCR(out) {
 			if strings.Contains(l, "modifier_map Mod3") && strings.Contains(l, "<SCLK>") {
 				return "xkbcli", nil
 			}
@@ -506,8 +507,8 @@ type LegacyPair struct {
 func legacyPairs(home string) []LegacyPair {
 	var out []LegacyPair
 	for _, base := range XkbBaseDirs(home) {
-		pc := rjoin(base, "symbols/pc")
-		backup := rjoin(base, "symbols/pc"+configBackupSuffix)
+		pc := joinPath(base, "symbols/pc")
+		backup := joinPath(base, "symbols/pc"+configBackupSuffix)
 		if isFile(pc) || isFile(backup) {
 			out = append(out, LegacyPair{Pc: pc, Backup: backup})
 		}
@@ -516,7 +517,7 @@ func legacyPairs(home string) []LegacyPair {
 }
 
 func hasLegacyLine(text string) bool {
-	for _, l := range rustLines(text) {
+	for _, l := range splitLinesTrimCR(text) {
 		if strings.TrimSpace(l) == legacyLine {
 			return true
 		}
@@ -537,14 +538,14 @@ func LegacyPatchPresent(home string) bool {
 func readSmall(path string) (string, error) {
 	meta, err := os.Stat(path)
 	if err != nil {
-		return "", fmt.Errorf("%s: %s", path, util.IOErrorString(err))
+		return "", err
 	}
 	if uint64(meta.Size()) > maxConfigBytes {
 		return "", fmt.Errorf("%s: refusing oversized file", path)
 	}
 	text, err := readToString(path)
 	if err != nil {
-		return "", fmt.Errorf("%s: %s", path, err.Error())
+		return "", err
 	}
 	return text, nil
 }
@@ -593,7 +594,7 @@ func RuntimeXkb(session Session) (XkbOptions, bool) {
 }
 
 // ConfiguredXkb reads the options configured in the user's config files. An
-// empty home or config means "unknown" (Rust None).
+// empty home or config means "unknown".
 func ConfiguredXkb(session Session, home, config string) (XkbOptions, bool) {
 	if home == "" || config == "" {
 		return XkbOptions{}, false
@@ -672,11 +673,11 @@ func canonicalRoots(home, config string) ([]string, error) {
 	var roots []string
 	for _, p := range []string{home, config} {
 		if err := os.MkdirAll(p, 0o777); err != nil {
-			return nil, fmt.Errorf("%s: %s", p, util.IOErrorString(err))
+			return nil, err
 		}
 		canon, err := canonicalize(p)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %s", p, util.IOErrorString(err))
+			return nil, err
 		}
 		dup := false
 		for _, r := range roots {
@@ -692,8 +693,8 @@ func canonicalRoots(home, config string) ([]string, error) {
 	return roots, nil
 }
 
-// rustParent mimics Path::parent for the paths used here ("" when none).
-func rustParent(p string) (string, bool) {
+// parentDir returns the parent directory of p; ok is false for "" and "/".
+func parentDir(p string) (string, bool) {
 	if p == "" || p == "/" {
 		return "", false
 	}
@@ -709,8 +710,9 @@ func rustParent(p string) (string, bool) {
 	}
 }
 
-// rustFileName mimics Path::file_name.
-func rustFileName(p string) (string, bool) {
+// baseName returns the final path component; ok is false when there is none
+// (empty, "/", ".", "..").
+func baseName(p string) (string, bool) {
 	trimmed := strings.TrimRight(p, "/")
 	if trimmed == "" {
 		return "", false
@@ -730,26 +732,26 @@ func safeUserPath(path string, roots []string) (string, error) {
 	if pathExists(path) {
 		c, err := canonicalize(path)
 		if err != nil {
-			return "", fmt.Errorf("%s: %s", path, util.IOErrorString(err))
+			return "", err
 		}
 		resolved = c
 	} else {
-		parent, ok := rustParent(path)
+		parent, ok := parentDir(path)
 		if !ok {
 			return "", fmt.Errorf("%s: no parent directory", path)
 		}
 		if err := os.MkdirAll(parent, 0o777); err != nil {
-			return "", fmt.Errorf("%s: %s", parent, util.IOErrorString(err))
+			return "", err
 		}
 		canonParent, err := canonicalize(parent)
 		if err != nil {
-			return "", fmt.Errorf("%s: %s", parent, util.IOErrorString(err))
+			return "", err
 		}
-		name, ok := rustFileName(path)
+		name, ok := baseName(path)
 		if !ok {
 			return "", fmt.Errorf("%s: invalid file name", path)
 		}
-		resolved = rjoin(canonParent, name)
+		resolved = joinPath(canonParent, name)
 	}
 	inRoot := false
 	for _, root := range roots {
@@ -773,14 +775,14 @@ func readConfig(path string) (string, bool, error) {
 		if errors.Is(err, os.ErrNotExist) {
 			return "", false, nil
 		}
-		return "", false, fmt.Errorf("%s: %s", path, util.IOErrorString(err))
+		return "", false, err
 	}
 	if uint64(meta.Size()) > maxConfigBytes {
 		return "", false, fmt.Errorf("%s: refusing oversized config file", path)
 	}
 	text, err := readToString(path)
 	if err != nil {
-		return "", false, fmt.Errorf("%s: %s", path, err.Error())
+		return "", false, err
 	}
 	return text, true, nil
 }
@@ -802,7 +804,7 @@ func statMode(path string) (uint32, bool) {
 	return uint32(sys.Mode), true
 }
 
-// copyFile mimics fs::copy: copies contents and the full permission bits.
+// copyFile copies the contents and the full permission bits of src to dst.
 func copyFile(src, dst string) error {
 	in, err := os.Open(src)
 	if err != nil {
@@ -844,30 +846,30 @@ func writeConfig(path, text string, roots []string) (string, error) {
 	createdBackup := ""
 	if exists && !pathExists(backup) {
 		if err := copyFile(resolved, backup); err != nil {
-			return "", fmt.Errorf("backup %s: %s", backup, util.IOErrorString(err))
+			return "", fmt.Errorf("create backup: %w", err)
 		}
 		createdBackup = backup
 	}
 
-	parent, ok := rustParent(resolved)
+	parent, ok := parentDir(resolved)
 	if !ok {
 		return "", fmt.Errorf("%s: no parent directory", resolved)
 	}
-	name, ok := rustFileName(resolved)
+	name, ok := baseName(resolved)
 	if !ok {
 		return "", fmt.Errorf("%s: invalid file name", resolved)
 	}
-	tmp := rjoin(parent, fmt.Sprintf("%s.scrollock-rgb.tmp.%d", name, os.Getpid()))
+	tmp := joinPath(parent, fmt.Sprintf("%s.scrollock-rgb.tmp.%d", name, os.Getpid()))
 	mode, haveMode := statMode(resolved)
 	if err := os.WriteFile(tmp, []byte(text), 0o666); err != nil {
-		return "", fmt.Errorf("%s: %s", tmp, util.IOErrorString(err))
+		return "", err
 	}
 	if haveMode {
 		_ = syscall.Chmod(tmp, mode&0o7777)
 	}
 	if err := os.Rename(tmp, resolved); err != nil {
 		_ = os.Remove(tmp)
-		return "", fmt.Errorf("%s: %s", resolved, util.IOErrorString(err))
+		return "", err
 	}
 	return createdBackup, nil
 }
@@ -877,8 +879,6 @@ func eprintln(a ...any) { fmt.Fprintln(os.Stderr, a...) }
 func eprintf(format string, a ...any) { fmt.Fprintf(os.Stderr, format+"\n", a...) }
 
 func printf(format string, a ...any) { fmt.Printf(format+"\n", a...) }
-
-func homeDirStr() (string, bool) { return util.HomeDir() }
 
 /* ---------------- fix ---------------- */
 
@@ -986,7 +986,8 @@ func reportWrite(path, newText string, roots []string) error {
 	return nil
 }
 
-// liveOptions mirrors the "runtime merged with option, else full" fallback.
+// liveOptions returns the runtime options merged with the scrolllock option,
+// falling back to full when the runtime options are unknown.
 func liveOptions(session Session, full string) string {
 	if rt, ok := RuntimeXkb(session); ok {
 		if v := xkbconf.XkbOptionsMerge(rt.Options, xkbconf.XkbOption); v != "" {
@@ -1119,7 +1120,7 @@ func fixKde(session Session, home, config, full string, dryRun bool) error {
 		return err
 	}
 	if exists {
-		for _, l := range rustLines(existing) {
+		for _, l := range splitLinesTrimCR(existing) {
 			if asciiLower(strings.TrimSpace(l)) == "use=false" {
 				eprintln("warning: KDE custom keyboard layouts are disabled (Use=false in kxkbrc).")
 				eprintln("         Enable System Settings → Keyboard → Layouts, or the option will not load.")
@@ -1353,7 +1354,7 @@ func kdeBootstrapText(full string) (string, error) {
 }
 
 func queryField(output, key string) string {
-	for _, line := range rustLines(output) {
+	for _, line := range splitLinesTrimCR(output) {
 		if i := strings.Index(line, ":"); i >= 0 {
 			if strings.TrimSpace(line[:i]) == key {
 				return strings.TrimSpace(line[i+1:])
@@ -1379,7 +1380,7 @@ func removeLegacyLine(text string) (string, bool) {
 	var sb strings.Builder
 	sb.Grow(len(text))
 	removed := false
-	for _, line := range rustLines(text) {
+	for _, line := range splitLinesTrimCR(text) {
 		if !removed && strings.TrimSpace(line) == legacyLine {
 			removed = true
 			continue
@@ -1394,7 +1395,7 @@ func removeLegacyLine(text string) (string, bool) {
 }
 
 func restoreLegacyPatch(dryRun, noElevate bool) int {
-	home, _ := homeDirStr()
+	home, _ := util.HomeDir()
 	pairs := legacyPairs(home)
 	anyPatch := false
 	for _, p := range pairs {
@@ -1445,12 +1446,11 @@ func restoreLegacyPatch(dryRun, noElevate bool) int {
 	}
 
 	if err := os.WriteFile(pc, []byte(saved), 0o666); err != nil {
-		msg := util.IOErrorString(err)
-		if !noElevate && elevate.NeedsElevationError(msg) {
+		if !noElevate && elevate.NeedsElevationError(err) {
 			elevate.ElevateSelf() // never returns
 			return 1
 		}
-		eprintf("restore %s: %s", pc, msg)
+		eprintf("restore failed: %v", err)
 		return 1
 	}
 	_ = os.Remove(backup)
