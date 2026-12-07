@@ -218,5 +218,5 @@ inserted line; otherwise it refuses and tells you to reinstall the package.
 
 ## Authorship and license
 
-Coded by models in Cline and OpenCode, directed and tested by the repository
-owner. Licensed MIT — see `LICENSE`.
+Coded by LLMs in Cline, OpenCode, and Claude Code, directed and tested by the
+repository owner. Licensed MIT — see `LICENSE`.
