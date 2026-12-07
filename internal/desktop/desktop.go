@@ -969,6 +969,10 @@ func FixXkb(dryRun, restoreLegacy, noElevate bool) int {
 	}
 
 	fmt.Println()
+	if dryRun {
+		fmt.Println("dry run: nothing was written.")
+		return 0
+	}
 	fmt.Println("done. Press ScrollLock once to turn RGB on and lock the state.")
 	fmt.Println("Caps/Num no longer turn RGB off.")
 	return 0
@@ -1133,7 +1137,7 @@ func fixKde(session Session, home, config, full string, dryRun bool) error {
 	if exists {
 		newText, changed = xkbconf.EditKxkbrc(existing, xkbconf.XkbOption, full)
 	} else {
-		newText, err = kdeBootstrapText(full)
+		newText, err = kdeBootstrapText(session, full)
 		if err != nil {
 			return err
 		}
@@ -1145,7 +1149,12 @@ func fixKde(session Session, home, config, full string, dryRun bool) error {
 		if changed {
 			printf("  would set [Layout] Options=%s", full)
 			if !exists {
-				fmt.Println("  would create the file with the current layout/model")
+				fmt.Println("  would create the file with:")
+				for _, l := range splitLinesTrimCR(newText) {
+					if l != "" {
+						printf("    %s", l)
+					}
+				}
 			}
 		} else {
 			fmt.Println("  already configured; no file change needed")
@@ -1328,17 +1337,34 @@ func fixOtherWayland(_ string, config string, dryRun bool) error {
 	return nil
 }
 
-func kdeBootstrapText(full string) (string, error) {
-	query, ok := runCapture("setxkbmap", "-query")
-	if !ok {
-		return "", errors.New("~/.config/kxkbrc does not exist and the current KDE layout could not be queried. " +
-			"Set System Settings → Keyboard → Layouts → Configure → XKB options to scrolllock:mod3.")
+// kdeBootstrapText builds a new kxkbrc that keeps the session's current
+// layout. It queries the system keyboard config (systemd-localed), which KWin
+// falls back to when kxkbrc does not exist, and uses setxkbmap only on X11:
+// on Wayland, setxkbmap describes XWayland's default keymap (usually "us"),
+// not the layout KWin actually uses.
+func kdeBootstrapText(session Session, full string) (string, error) {
+	localectl, _ := runCapture("localectl", "status")
+	setxkbmap := ""
+	if session.X11 {
+		setxkbmap, _ = runCapture("setxkbmap", "-query")
 	}
-	layout := queryField(query, "layout")
-	model := queryField(query, "model")
-	variant := queryField(query, "variant")
+	return kdeBootstrapFrom(localectl, setxkbmap, full)
+}
+
+// kdeBootstrapFrom is the pure part of kdeBootstrapText. localectl is the
+// output of `localectl status`; setxkbmap is the output of `setxkbmap -query`
+// and must be empty on Wayland sessions.
+func kdeBootstrapFrom(localectl, setxkbmap, full string) (string, error) {
+	layout := queryField(localectl, "X11 Layout")
+	model := queryField(localectl, "X11 Model")
+	variant := queryField(localectl, "X11 Variant")
+	if layout == "" && setxkbmap != "" {
+		layout = queryField(setxkbmap, "layout")
+		model = queryField(setxkbmap, "model")
+		variant = queryField(setxkbmap, "variant")
+	}
 	if layout == "" {
-		return "", errors.New("~/.config/kxkbrc does not exist and no current layout was found. " +
+		return "", errors.New("~/.config/kxkbrc does not exist and the current KDE layout could not be determined. " +
 			"Set System Settings → Keyboard → Layouts → Configure → XKB options to scrolllock:mod3.")
 	}
 	text := "[Layout]\nUse=true\n"
