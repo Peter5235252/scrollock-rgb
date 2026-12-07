@@ -5,7 +5,6 @@ package elevate
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -121,11 +120,7 @@ func ElevateSelf() {
 			}
 			os.Exit(code)
 		}
-		var pe *fs.PathError
-		if errors.As(err, &pe) {
-			err = pe.Err
-		}
-		lastProblem = fmt.Sprintf("failed to run %s: %v", name, err)
+		lastProblem = fmt.Sprintf("failed to run %s: %s", name, util.IOErrorString(err))
 	}
 
 	if lastProblem != "" {

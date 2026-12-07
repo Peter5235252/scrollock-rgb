@@ -7,6 +7,7 @@ import (
 
 	"github.com/peter5235252/scrollock-rgb/internal/desktop"
 	"github.com/peter5235252/scrollock-rgb/internal/elevate"
+	"github.com/peter5235252/scrollock-rgb/internal/util"
 )
 
 const monitorChanSize = 1024
@@ -225,7 +226,7 @@ func cmdGuard(device *string, all, suppressLocks, emulateToggle bool, intervalMs
 	interval := time.Duration(clampU64(intervalMs, 20, 2000)) * time.Millisecond
 	pre, err := discover()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "watch: %s\n", ioErrString(err))
+		fmt.Fprintf(os.Stderr, "watch: %s\n", util.IOErrorString(err))
 		return 1
 	}
 	preTargets, err := filter(pre, device, all)
@@ -283,7 +284,7 @@ func cmdGuard(device *string, all, suppressLocks, emulateToggle bool, intervalMs
 	for {
 		kbs, err := discover()
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "watch: %s\n", ioErrString(err))
+			fmt.Fprintf(os.Stderr, "watch: %s\n", util.IOErrorString(err))
 			return 1
 		}
 		targets, err := filter(kbs, device, all)
@@ -377,7 +378,7 @@ func cmdGuardFollow(preTargets []*Keyboard, device *string, all bool, interval t
 	for {
 		kbs, err := discover()
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "watch: %s\n", ioErrString(err))
+			fmt.Fprintf(os.Stderr, "watch: %s\n", util.IOErrorString(err))
 			return 1
 		}
 		targets, err := filter(kbs, device, all)

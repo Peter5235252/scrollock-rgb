@@ -101,7 +101,7 @@ func cmdDoctor() int {
 	kbs, err := discover()
 	switch {
 	case err != nil:
-		fmt.Printf("[FAIL] search: %s\n", ioErrString(err))
+		fmt.Printf("[FAIL] search: %s\n", util.IOErrorString(err))
 		rc = 1
 	case len(kbs) == 0:
 		fmt.Println("[FAIL] no RGB keyboard found")
@@ -126,7 +126,7 @@ func ledBrightness(l *LedState) uint8 {
 func cmdStatus(filterArg *string) int {
 	kbs, err := discover()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "search: %s\n", ioErrString(err))
+		fmt.Fprintf(os.Stderr, "search: %s\n", util.IOErrorString(err))
 		return 1
 	}
 	if len(kbs) == 0 {
@@ -149,7 +149,7 @@ func cmdStatus(filterArg *string) int {
 func cmdSet(want int, device *string, all, noElevate bool) int {
 	kbs, err := discover()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "search: %s\n", ioErrString(err))
+		fmt.Fprintf(os.Stderr, "search: %s\n", util.IOErrorString(err))
 		return 1
 	}
 	if len(kbs) == 0 {

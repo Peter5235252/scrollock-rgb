@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/peter5235252/scrollock-rgb/internal/desktop"
+	"github.com/peter5235252/scrollock-rgb/internal/util"
 )
 
 func triggerLabel(l *LedState) string {
@@ -44,7 +45,7 @@ func cmdProbe() int {
 
 	kbs, err := discover()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "search: %s\n", ioErrString(err))
+		fmt.Fprintf(os.Stderr, "search: %s\n", util.IOErrorString(err))
 		return 1
 	}
 	if len(kbs) == 0 {

@@ -4,11 +4,13 @@ package util
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // FindInPath resolves an executable the same way a shell would.
@@ -115,7 +117,11 @@ func ConfigHome() (string, bool) {
 	if !ok {
 		return "", false
 	}
-	return filepath.Join(h, ".config"), true
+	// Path::join semantics: no cleaning.
+	if strings.HasSuffix(h, "/") {
+		return h + ".config", true
+	}
+	return h + "/.config", true
 }
 
 // PasswdByUID looks up (name, home) for a uid in /etc/passwd.
@@ -341,4 +347,19 @@ func EscapeQuoted(value string, quote rune) string {
 		}
 	}
 	return out.String()
+}
+
+// IOErrorString renders an error the way Rust's io::Error Display does for OS
+// errors ("Permission denied (os error 13)"). Non-errno errors are rendered
+// with their plain text.
+func IOErrorString(err error) string {
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		s := errno.Error()
+		if s != "" {
+			s = strings.ToUpper(s[:1]) + s[1:]
+		}
+		return fmt.Sprintf("%s (os error %d)", s, int(errno))
+	}
+	return err.Error()
 }

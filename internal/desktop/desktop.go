@@ -31,20 +31,6 @@ const (
 
 /* ---------------- small Rust-std emulation helpers ---------------- */
 
-// ioErrString renders an I/O error the way Rust's io::Error Display does for
-// OS errors ("Permission denied (os error 13)").
-func ioErrString(err error) string {
-	var errno syscall.Errno
-	if errors.As(err, &errno) {
-		msg := errno.Error()
-		if msg != "" {
-			msg = strings.ToUpper(msg[:1]) + msg[1:]
-		}
-		return fmt.Sprintf("%s (os error %d)", msg, int(errno))
-	}
-	return err.Error()
-}
-
 // rjoin joins like Rust's Path::join (no cleaning).
 func rjoin(base, name string) string {
 	if strings.HasPrefix(name, "/") {
@@ -131,7 +117,7 @@ func pathStartsWith(path, root string) bool {
 func readToString(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return "", errors.New(ioErrString(err))
+		return "", errors.New(util.IOErrorString(err))
 	}
 	if !utf8.Valid(data) {
 		return "", errors.New("stream did not contain valid UTF-8")
@@ -551,7 +537,7 @@ func LegacyPatchPresent(home string) bool {
 func readSmall(path string) (string, error) {
 	meta, err := os.Stat(path)
 	if err != nil {
-		return "", fmt.Errorf("%s: %s", path, ioErrString(err))
+		return "", fmt.Errorf("%s: %s", path, util.IOErrorString(err))
 	}
 	if uint64(meta.Size()) > maxConfigBytes {
 		return "", fmt.Errorf("%s: refusing oversized file", path)
@@ -686,11 +672,11 @@ func canonicalRoots(home, config string) ([]string, error) {
 	var roots []string
 	for _, p := range []string{home, config} {
 		if err := os.MkdirAll(p, 0o777); err != nil {
-			return nil, fmt.Errorf("%s: %s", p, ioErrString(err))
+			return nil, fmt.Errorf("%s: %s", p, util.IOErrorString(err))
 		}
 		canon, err := canonicalize(p)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %s", p, ioErrString(err))
+			return nil, fmt.Errorf("%s: %s", p, util.IOErrorString(err))
 		}
 		dup := false
 		for _, r := range roots {
@@ -744,7 +730,7 @@ func safeUserPath(path string, roots []string) (string, error) {
 	if pathExists(path) {
 		c, err := canonicalize(path)
 		if err != nil {
-			return "", fmt.Errorf("%s: %s", path, ioErrString(err))
+			return "", fmt.Errorf("%s: %s", path, util.IOErrorString(err))
 		}
 		resolved = c
 	} else {
@@ -753,11 +739,11 @@ func safeUserPath(path string, roots []string) (string, error) {
 			return "", fmt.Errorf("%s: no parent directory", path)
 		}
 		if err := os.MkdirAll(parent, 0o777); err != nil {
-			return "", fmt.Errorf("%s: %s", parent, ioErrString(err))
+			return "", fmt.Errorf("%s: %s", parent, util.IOErrorString(err))
 		}
 		canonParent, err := canonicalize(parent)
 		if err != nil {
-			return "", fmt.Errorf("%s: %s", parent, ioErrString(err))
+			return "", fmt.Errorf("%s: %s", parent, util.IOErrorString(err))
 		}
 		name, ok := rustFileName(path)
 		if !ok {
@@ -787,7 +773,7 @@ func readConfig(path string) (string, bool, error) {
 		if errors.Is(err, os.ErrNotExist) {
 			return "", false, nil
 		}
-		return "", false, fmt.Errorf("%s: %s", path, ioErrString(err))
+		return "", false, fmt.Errorf("%s: %s", path, util.IOErrorString(err))
 	}
 	if uint64(meta.Size()) > maxConfigBytes {
 		return "", false, fmt.Errorf("%s: refusing oversized config file", path)
@@ -858,7 +844,7 @@ func writeConfig(path, text string, roots []string) (string, error) {
 	createdBackup := ""
 	if exists && !pathExists(backup) {
 		if err := copyFile(resolved, backup); err != nil {
-			return "", fmt.Errorf("backup %s: %s", backup, ioErrString(err))
+			return "", fmt.Errorf("backup %s: %s", backup, util.IOErrorString(err))
 		}
 		createdBackup = backup
 	}
@@ -874,14 +860,14 @@ func writeConfig(path, text string, roots []string) (string, error) {
 	tmp := rjoin(parent, fmt.Sprintf("%s.scrollock-rgb.tmp.%d", name, os.Getpid()))
 	mode, haveMode := statMode(resolved)
 	if err := os.WriteFile(tmp, []byte(text), 0o666); err != nil {
-		return "", fmt.Errorf("%s: %s", tmp, ioErrString(err))
+		return "", fmt.Errorf("%s: %s", tmp, util.IOErrorString(err))
 	}
 	if haveMode {
 		_ = syscall.Chmod(tmp, mode&0o7777)
 	}
 	if err := os.Rename(tmp, resolved); err != nil {
 		_ = os.Remove(tmp)
-		return "", fmt.Errorf("%s: %s", resolved, ioErrString(err))
+		return "", fmt.Errorf("%s: %s", resolved, util.IOErrorString(err))
 	}
 	return createdBackup, nil
 }
@@ -1459,7 +1445,7 @@ func restoreLegacyPatch(dryRun, noElevate bool) int {
 	}
 
 	if err := os.WriteFile(pc, []byte(saved), 0o666); err != nil {
-		msg := ioErrString(err)
+		msg := util.IOErrorString(err)
 		if !noElevate && elevate.NeedsElevationError(msg) {
 			elevate.ElevateSelf() // never returns
 			return 1

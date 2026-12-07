@@ -8,9 +8,10 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 	"unicode/utf8"
+
+	"github.com/peter5235252/scrollock-rgb/internal/util"
 )
 
 const (
@@ -45,28 +46,6 @@ type Keyboard struct {
 	scroll     LedState
 	caps       *LedState
 	num        *LedState
-}
-
-// ioErrString renders an error like Rust's io::Error Display
-// ("Permission denied (os error 13)").
-func ioErrString(err error) string {
-	var pe *os.PathError
-	if errors.As(err, &pe) {
-		err = pe.Err
-	}
-	var le *os.LinkError
-	if errors.As(err, &le) {
-		err = le.Err
-	}
-	var errno syscall.Errno
-	if errors.As(err, &errno) {
-		s := errno.Error()
-		if s != "" {
-			s = strings.ToUpper(s[:1]) + s[1:]
-		}
-		return fmt.Sprintf("%s (os error %d)", s, int(errno))
-	}
-	return err.Error()
 }
 
 func readTrim(path string) (string, bool) {
@@ -409,7 +388,7 @@ func validateSysfsFile(path, expect string) (string, error) {
 		canon, err = filepath.Abs(canon)
 	}
 	if err != nil {
-		return "", fmt.Errorf("canonicalize %s: %s", path, ioErrString(err))
+		return "", fmt.Errorf("canonicalize %s: %s", path, util.IOErrorString(err))
 	}
 	if !strings.HasPrefix(canon, "/sys/devices/") {
 		return "", fmt.Errorf("refusing to write outside /sys/devices: %s", path)
@@ -436,7 +415,7 @@ func writeSysfs(path, expect, value string) error {
 		return err
 	}
 	if err := os.WriteFile(canon, []byte(value), 0o666); err != nil {
-		return fmt.Errorf("write %s: %s", path, ioErrString(err))
+		return fmt.Errorf("write %s: %s", path, util.IOErrorString(err))
 	}
 	return nil
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -186,13 +187,83 @@ func newRootCmd(rc *int) *cobra.Command {
 	return root
 }
 
+// clapStyleError rewrites a cobra/pflag usage error into clap's wording
+// (without clap's "tip:" suggestions).
+func clapStyleError(root *cobra.Command, args []string, err error) string {
+	cmd, _, _ := root.Find(args)
+	if cmd == nil {
+		cmd = root
+	}
+	usage := "scrollock-rgb"
+	switch cmd.Name() {
+	case "scrollock-rgb":
+		usage += " [COMMAND]"
+	case "doctor", "probe":
+		usage += " " + cmd.Name()
+	default:
+		usage += " " + cmd.Name() + " [OPTIONS]"
+	}
+	msg := err.Error()
+	var head string
+	showUsage := true
+	switch {
+	case strings.HasPrefix(msg, "unknown flag: "):
+		head = fmt.Sprintf("unexpected argument '%s' found", strings.TrimPrefix(msg, "unknown flag: "))
+	case strings.HasPrefix(msg, "unknown shorthand flag: "):
+		// unknown shorthand flag: 'x' in -x
+		i := strings.Index(msg, " in ")
+		head = fmt.Sprintf("unexpected argument '%s' found", msg[i+4:])
+	case strings.HasPrefix(msg, "flag needs an argument: "):
+		name := strings.TrimPrefix(msg, "flag needs an argument: ")
+		head = fmt.Sprintf("a value is required for '%s <%s>' but none was supplied", name, flagValueName(name))
+		showUsage = false
+	case strings.HasPrefix(msg, "invalid argument "):
+		// invalid argument "abc" for "--interval-ms" flag: strconv.ParseUint: ...
+		var val, flag, rest string
+		if _, e := fmt.Sscanf(msg, "invalid argument %q for %q flag: ", &val, &flag); e == nil {
+			rest = msg[strings.Index(msg, " flag: ")+7:]
+			reason := "invalid digit found in string"
+			if strings.Contains(rest, "value out of range") {
+				reason = "number too large to fit in target type"
+			}
+			if strings.HasPrefix(val, "-") {
+				head = fmt.Sprintf("unexpected argument '%s' found", val)
+			} else {
+				head = fmt.Sprintf("invalid value '%s' for '%s <%s>': %s", val, flag, flagValueName(flag), reason)
+				showUsage = false
+			}
+		} else {
+			head = msg
+		}
+	case strings.HasPrefix(msg, "unknown command "):
+		var name string
+		fmt.Sscanf(msg, "unknown command %q", &name)
+		if cmd == root {
+			head = fmt.Sprintf("unrecognized subcommand '%s'", name)
+		} else {
+			head = fmt.Sprintf("unexpected argument '%s' found", name)
+		}
+	default:
+		head = msg
+	}
+	out := "error: " + head + "\n\n"
+	if showUsage {
+		out += "Usage: " + usage + "\n\n"
+	}
+	return out + "For more information, try '--help'.\n"
+}
+
+func flagValueName(flag string) string {
+	return strings.ToUpper(strings.ReplaceAll(strings.TrimLeft(flag, "-"), "-", "_"))
+}
+
 // run executes the CLI and returns the process exit code.
 func run(args []string) int {
 	rc := 0
 	root := newRootCmd(&rc)
 	root.SetArgs(args)
 	if err := root.Execute(); err != nil {
-		fmt.Fprintf(os.Stderr, "error: %s\n", err)
+		fmt.Fprint(os.Stderr, clapStyleError(root, args, err))
 		return 2
 	}
 	return rc
