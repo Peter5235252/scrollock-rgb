@@ -10,8 +10,6 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
-
-	"github.com/peter5235252/scrollock-rgb/internal/util"
 )
 
 const (
@@ -388,7 +386,7 @@ func validateSysfsFile(path, expect string) (string, error) {
 		canon, err = filepath.Abs(canon)
 	}
 	if err != nil {
-		return "", fmt.Errorf("canonicalize %s: %s", path, util.IOErrorString(err))
+		return "", fmt.Errorf("canonicalize sysfs path: %w", err)
 	}
 	if !strings.HasPrefix(canon, "/sys/devices/") {
 		return "", fmt.Errorf("refusing to write outside /sys/devices: %s", path)
@@ -415,7 +413,7 @@ func writeSysfs(path, expect, value string) error {
 		return err
 	}
 	if err := os.WriteFile(canon, []byte(value), 0o666); err != nil {
-		return fmt.Errorf("write %s: %s", path, util.IOErrorString(err))
+		return fmt.Errorf("write sysfs: %w", err)
 	}
 	return nil
 }

@@ -11,10 +11,6 @@ import (
 	"github.com/peter5235252/scrollock-rgb/internal/xkbconf"
 )
 
-// Thin adapters over internal/util (Option<PathBuf> -> (string, bool)).
-func homeDir() (string, bool)    { return util.HomeDir() }
-func configHome() (string, bool) { return util.ConfigHome() }
-
 func onOff(brightness uint8) string {
 	if brightness > 0 {
 		return "on "
@@ -29,8 +25,8 @@ func cmdDoctor() int {
 	}
 
 	session := desktop.DetectSession()
-	home, _ := homeDir()
-	config, _ := configHome()
+	home, _ := util.HomeDir()
+	config, _ := util.ConfigHome()
 	fmt.Printf("session: %s\n", session.Label())
 
 	rc := 0
@@ -101,7 +97,7 @@ func cmdDoctor() int {
 	kbs, err := discover()
 	switch {
 	case err != nil:
-		fmt.Printf("[FAIL] search: %s\n", util.IOErrorString(err))
+		fmt.Printf("[FAIL] search: %s\n", err)
 		rc = 1
 	case len(kbs) == 0:
 		fmt.Println("[FAIL] no RGB keyboard found")
@@ -126,7 +122,7 @@ func ledBrightness(l *LedState) uint8 {
 func cmdStatus(filterArg *string) int {
 	kbs, err := discover()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "search: %s\n", util.IOErrorString(err))
+		fmt.Fprintf(os.Stderr, "search: %s\n", err)
 		return 1
 	}
 	if len(kbs) == 0 {
@@ -149,7 +145,7 @@ func cmdStatus(filterArg *string) int {
 func cmdSet(want int, device *string, all, noElevate bool) int {
 	kbs, err := discover()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "search: %s\n", util.IOErrorString(err))
+		fmt.Fprintf(os.Stderr, "search: %s\n", err)
 		return 1
 	}
 	if len(kbs) == 0 {
@@ -164,8 +160,8 @@ func cmdSet(want int, device *string, all, noElevate bool) int {
 	turningOn := want < 0 || want > 0
 	if turningOn && !util.IsRoot() {
 		session := desktop.DetectSession()
-		home, _ := homeDir()
-		config, _ := configHome()
+		home, _ := util.HomeDir()
+		config, _ := util.ConfigHome()
 		if !desktop.XkbIsConfigured(session, home, config) {
 			fmt.Fprintln(os.Stderr, "note: ScrollLock is not set up as an XKB modifier for this session.")
 			fmt.Fprintln(os.Stderr, "      Run `scrollock-rgb fix` once (no root) so Caps/Num cannot kill RGB.")
@@ -187,7 +183,7 @@ func cmdSet(want int, device *string, all, noElevate bool) int {
 		// the brightness write and a later save, especially while Caps is on.
 		saveIntended(t.input, wantOn)
 		if _, err := applyScroll(t, wantOn); err != nil {
-			if !noElevate && elevate.NeedsElevationError(err.Error()) {
+			if !noElevate && elevate.NeedsElevationError(err) {
 				elevate.ElevateSelf()
 			}
 			fmt.Fprintf(os.Stderr, "%s: %s\n", t.input, err)

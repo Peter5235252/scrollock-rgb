@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -12,23 +11,17 @@ const version = "0.2.0"
 
 const longAbout = "RGB control for keyboards whose backlight follows the ScrollLock LED.\n\nEXAMPLES:\n  scrollock-rgb               show RGB state\n  scrollock-rgb on            turn RGB on\n  scrollock-rgb off           turn RGB off\n  scrollock-rgb toggle        flip RGB on/off\n  scrollock-rgb fix           one-time setup so ScrollLock toggles RGB\n  scrollock-rgb doctor        check what is wrong"
 
-// usageError marks errors that clap would report with exit code 2.
-type usageError struct{ err error }
-
-func (u usageError) Error() string { return u.err.Error() }
-
 // newRootCmd builds the cobra command tree. `rc` receives the exit code of the
 // executed command.
 func newRootCmd(rc *int) *cobra.Command {
 	var noElevate, showVersion bool
 
 	root := &cobra.Command{
-		Use:           "scrollock-rgb",
-		Short:         "RGB control for ScrollLock-driven keyboards (ScrollLock toggles RGB)",
-		Long:          longAbout,
-		Args:          cobra.NoArgs,
-		SilenceUsage:  true,
-		SilenceErrors: true,
+		Use:          "scrollock-rgb",
+		Short:        "RGB control for ScrollLock-driven keyboards (ScrollLock toggles RGB)",
+		Long:         longAbout,
+		Args:         cobra.NoArgs,
+		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if showVersion {
 				fmt.Printf("scrollock-rgb %s\n", version)
@@ -39,7 +32,6 @@ func newRootCmd(rc *int) *cobra.Command {
 		},
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
-	root.SetFlagErrorFunc(func(c *cobra.Command, err error) error { return usageError{err} })
 	root.Flags().BoolVarP(&showVersion, "version", "V", false, "Print version")
 	root.PersistentFlags().BoolVar(&noElevate, "no-elevate", false, "Do not try pkexec/sudo elevation (internal flag, prevents recursion)")
 	_ = root.PersistentFlags().MarkHidden("no-elevate")
@@ -187,83 +179,19 @@ func newRootCmd(rc *int) *cobra.Command {
 	return root
 }
 
-// clapStyleError rewrites a cobra/pflag usage error into clap's wording
-// (without clap's "tip:" suggestions).
-func clapStyleError(root *cobra.Command, args []string, err error) string {
-	cmd, _, _ := root.Find(args)
-	if cmd == nil {
-		cmd = root
-	}
-	usage := "scrollock-rgb"
-	switch cmd.Name() {
-	case "scrollock-rgb":
-		usage += " [COMMAND]"
-	case "doctor", "probe":
-		usage += " " + cmd.Name()
-	default:
-		usage += " " + cmd.Name() + " [OPTIONS]"
-	}
-	msg := err.Error()
-	var head string
-	showUsage := true
-	switch {
-	case strings.HasPrefix(msg, "unknown flag: "):
-		head = fmt.Sprintf("unexpected argument '%s' found", strings.TrimPrefix(msg, "unknown flag: "))
-	case strings.HasPrefix(msg, "unknown shorthand flag: "):
-		// unknown shorthand flag: 'x' in -x
-		i := strings.Index(msg, " in ")
-		head = fmt.Sprintf("unexpected argument '%s' found", msg[i+4:])
-	case strings.HasPrefix(msg, "flag needs an argument: "):
-		name := strings.TrimPrefix(msg, "flag needs an argument: ")
-		head = fmt.Sprintf("a value is required for '%s <%s>' but none was supplied", name, flagValueName(name))
-		showUsage = false
-	case strings.HasPrefix(msg, "invalid argument "):
-		// invalid argument "abc" for "--interval-ms" flag: strconv.ParseUint: ...
-		var val, flag, rest string
-		if _, e := fmt.Sscanf(msg, "invalid argument %q for %q flag: ", &val, &flag); e == nil {
-			rest = msg[strings.Index(msg, " flag: ")+7:]
-			reason := "invalid digit found in string"
-			if strings.Contains(rest, "value out of range") {
-				reason = "number too large to fit in target type"
-			}
-			if strings.HasPrefix(val, "-") {
-				head = fmt.Sprintf("unexpected argument '%s' found", val)
-			} else {
-				head = fmt.Sprintf("invalid value '%s' for '%s <%s>': %s", val, flag, flagValueName(flag), reason)
-				showUsage = false
-			}
-		} else {
-			head = msg
-		}
-	case strings.HasPrefix(msg, "unknown command "):
-		var name string
-		fmt.Sscanf(msg, "unknown command %q", &name)
-		if cmd == root {
-			head = fmt.Sprintf("unrecognized subcommand '%s'", name)
-		} else {
-			head = fmt.Sprintf("unexpected argument '%s' found", name)
-		}
-	default:
-		head = msg
-	}
-	out := "error: " + head + "\n\n"
-	if showUsage {
-		out += "Usage: " + usage + "\n\n"
-	}
-	return out + "For more information, try '--help'.\n"
-}
-
-func flagValueName(flag string) string {
-	return strings.ToUpper(strings.ReplaceAll(strings.TrimLeft(flag, "-"), "-", "_"))
-}
-
-// run executes the CLI and returns the process exit code.
+// run executes the CLI and returns the process exit code: 0 on success, 2 for
+// usage errors and the command's own code (1 on runtime failure) otherwise.
+//
+// Command handlers report runtime failures themselves and never return an
+// error to cobra, so any error from Execute is a usage error (unknown flag or
+// command, bad flag value, wrong argument count). Cobra prints it as
+// "Error: ..."; SilenceUsage keeps it from also dumping the help text.
 func run(args []string) int {
 	rc := 0
 	root := newRootCmd(&rc)
 	root.SetArgs(args)
 	if err := root.Execute(); err != nil {
-		fmt.Fprint(os.Stderr, clapStyleError(root, args, err))
+		fmt.Fprintln(os.Stderr, "Run 'scrollock-rgb --help' for usage.")
 		return 2
 	}
 	return rc

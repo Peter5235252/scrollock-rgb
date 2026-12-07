@@ -18,8 +18,8 @@ func triggerLabel(l *LedState) string {
 
 func cmdProbe() int {
 	session := desktop.DetectSession()
-	home, _ := homeDir()
-	config, _ := configHome()
+	home, _ := util.HomeDir()
+	config, _ := util.ConfigHome()
 	fmt.Printf("session : %s\n", session.Label())
 	if base, err := desktop.XkbOptionSupported(home); err == nil {
 		fmt.Printf("xkb data: %s\n", base)
@@ -45,7 +45,7 @@ func cmdProbe() int {
 
 	kbs, err := discover()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "search: %s\n", util.IOErrorString(err))
+		fmt.Fprintf(os.Stderr, "search: %s\n", err)
 		return 1
 	}
 	if len(kbs) == 0 {

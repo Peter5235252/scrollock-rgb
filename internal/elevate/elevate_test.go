@@ -1,18 +1,34 @@
 package elevate
 
 import (
+	"errors"
+	"fmt"
+	"os"
 	"reflect"
+	"syscall"
 	"testing"
 )
 
 func TestNeedsElevationError(t *testing.T) {
-	for _, s := range []string{"Permission denied", "x permission denied", "Operation not permitted", "operation not permitted"} {
-		if !NeedsElevationError(s) {
-			t.Errorf("%q should need elevation", s)
+	for _, errno := range []syscall.Errno{syscall.EACCES, syscall.EPERM} {
+		pe := &os.PathError{Op: "open", Path: "/x", Err: errno}
+		if !NeedsElevationError(pe) {
+			t.Errorf("%v should need elevation", errno)
+		}
+		wrapped := fmt.Errorf("outer: %w", fmt.Errorf("inner: %w", pe))
+		if !NeedsElevationError(wrapped) {
+			t.Errorf("wrapped %v should need elevation", errno)
 		}
 	}
-	if NeedsElevationError("no such file") {
-		t.Error("unexpected true")
+	pe := &os.PathError{Op: "open", Path: "/x", Err: syscall.ENOENT}
+	if NeedsElevationError(fmt.Errorf("wrapped: %w", pe)) {
+		t.Error("ENOENT should not need elevation")
+	}
+	if NeedsElevationError(errors.New("permission denied")) {
+		t.Error("plain string error should not need elevation")
+	}
+	if NeedsElevationError(nil) {
+		t.Error("nil should not need elevation")
 	}
 }
 

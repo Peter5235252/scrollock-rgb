@@ -4,13 +4,11 @@ package util
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 )
 
 // FindInPath resolves an executable the same way a shell would.
@@ -101,7 +99,7 @@ func HomeDir() (string, bool) {
 	if !ok {
 		return "", false
 	}
-	_, home, ok := PasswdByUID(uid)
+	_, home, ok := passwdByUID(uid)
 	if !ok {
 		return "", false
 	}
@@ -117,15 +115,15 @@ func ConfigHome() (string, bool) {
 	if !ok {
 		return "", false
 	}
-	// Path::join semantics: no cleaning.
+	// Plain concatenation; the result is not cleaned.
 	if strings.HasSuffix(h, "/") {
 		return h + ".config", true
 	}
 	return h + "/.config", true
 }
 
-// PasswdByUID looks up (name, home) for a uid in /etc/passwd.
-func PasswdByUID(uid uint32) (string, string, bool) {
+// passwdByUID looks up (name, home) for a uid in /etc/passwd.
+func passwdByUID(uid uint32) (string, string, bool) {
 	for _, e := range passwdEntries() {
 		if e.uid == uid {
 			return e.name, e.home, true
@@ -165,14 +163,6 @@ func passwdEntries() []passwdEntry {
 	return out
 }
 
-// ArgsWithoutFirst returns the process arguments without the program name.
-func ArgsWithoutFirst() []string {
-	if len(os.Args) <= 1 {
-		return []string{}
-	}
-	return append([]string{}, os.Args[1:]...)
-}
-
 // DistroFamily classifies the running Linux distribution.
 type DistroFamily int
 
@@ -188,7 +178,7 @@ const (
 	DistroFamilyOther
 )
 
-// String returns the Rust Debug name of the variant.
+// String returns the family name.
 func (d DistroFamily) String() string {
 	switch d {
 	case DistroFamilyArch:
@@ -347,19 +337,4 @@ func EscapeQuoted(value string, quote rune) string {
 		}
 	}
 	return out.String()
-}
-
-// IOErrorString renders an error the way Rust's io::Error Display does for OS
-// errors ("Permission denied (os error 13)"). Non-errno errors are rendered
-// with their plain text.
-func IOErrorString(err error) string {
-	var errno syscall.Errno
-	if errors.As(err, &errno) {
-		s := errno.Error()
-		if s != "" {
-			s = strings.ToUpper(s[:1]) + s[1:]
-		}
-		return fmt.Sprintf("%s (os error %d)", s, int(errno))
-	}
-	return err.Error()
 }

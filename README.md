@@ -206,7 +206,7 @@ inserted line; otherwise it refuses and tells you to reinstall the package.
 - Permission denied despite the authentication prompt → install polkit; the
   error prints the correct package command for your distro.
 
-## Memory safety
+## Safety notes
 
 - No `unsafe` and no cgo (built with `CGO_ENABLED=0`); only the standard
   library + `cobra`; sysfs values allow-listed (`0`/`1`/`none`), paths
